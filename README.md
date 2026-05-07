@@ -1,5 +1,5 @@
 # 🫀 Machine Learning & Deep Learning Based Disease Prediction
-### Heart Disease Classification and Stroke Face Detection — A Comparative Study
+### Heart Disease Prediction Using Ensemble Learning, Deep Learning, and Facial Image Analysis: A Multimodal Machine Learning Approach
 
 > **B.Sc. Thesis Project**  
 > Department of Computer Science and Engineering  
@@ -19,14 +19,12 @@
 ---
 
 ## 📌 Project Overview
-
-This thesis presents a dual-domain disease prediction system built using machine learning and deep learning techniques:
-
+This thesis presents a dual-domain, multimodal cardiovascular disease prediction system built using machine learning and deep learning techniques. The system approaches heart disease detection from two independent but complementary angles — clinical tabular features and facial image analysis.
 **Part A — Heart Disease Prediction (Tabular ML)**  
 Binary classification on the UCI Cleveland Heart Disease dataset using six classical ML models, four ensemble strategies, deep learning MLP models, and SHAP-based Explainable AI. The Meta-Stacking ensemble achieved the best test accuracy of **90.16%**.
 
-**Part B — Stroke Face Detection (Computer Vision / Deep Learning)**  
-Binary image classification (Stroke vs Non-Stroke) using a custom CNN and three transfer learning models: VGG16, ResNet50, and EfficientNet-B0. EfficientNet-B0 achieved the highest accuracy of **99.82%**.
+**Part B —  Cardiovascular Disease Detection from Facial Images
+Stroke and coronary heart disease share the same root cause — atherosclerosis — and produce overlapping visible facial biomarkers including Frank's Sign (diagonal earlobe crease), xanthelasma (fatty deposits around the eyes), arcus corneae, and facial asymmetry. Based on this established medical connection, we leverage a stroke facial image dataset as a proxy for cardiovascular pathology detection. Four CNN architectures were trained and evaluated: a custom CNN baseline and three transfer learning models (VGG16, ResNet50, EfficientNet-B0). VGG16 achieved the highest post-deduplication accuracy of **100.00%** on a verified leakage-free test set.
 
 ---
 
@@ -55,10 +53,12 @@ Binary image classification (Stroke vs Non-Stroke) using a custom CNN and three 
 | `thal` | Thalassemia type |
 | `target` | **Label:** 0 = No Disease, 1 = Disease |
 
-### 2. Stroke Face Classification — Part B
+### 2. Stroke Facial Images for Cardiovascular Detection — Part B
+**Source:** Elhanashi et al. — "Annotation Facial Images for Stroke Classification Acute vs Non Acute", IEEE ICDS 2024
 - **Kaggle Link:** [Annotated Facial Images for Stroke Classification](https://www.kaggle.com/datasets/abdussalamelhanashy/annotated-facial-images-for-stroke-classification)
 - **Size:** 3,749 images — 1,249 Stroke / 2,500 Non-Stroke
 - **Class imbalance:** 33.3% stroke / 66.7% non-stroke → handled with class weights
+- **Cross-domain framing:** Stroke patients and heart disease patients share visible facial biomarkers arising from common cardiovascular pathology (atherosclerosis). The model trained on stroke facial images therefore functions as a proxy detector for cardiovascular risk in general.
 - **Note:** Images are **not included** in this repo due to size. Download directly from Kaggle.
 
 ---
@@ -124,25 +124,31 @@ SHAP — Explainable AI
 (Global feature importance · Beeswarm plot on Optuna LightGBM)
 ```
 
-### Part B — Stroke Face Detection (CNN Pipeline)
+### Part B —Cardiovascular Disease Detection from Facial Images (CNN Pipeline)
 
 ```
-Stroke Face Dataset (3,749 images)
+Stroke Facial Dataset (3,749 images — used as cardiovascular proxy)
             ↓
-Image Preprocessing & Deduplication
-(pHash near-duplicate removal · 70/15/15 train/val/test split)
+Pre-Augmentation Leakage Detection
+(pHash analysis — 59.9% train/test overlap discovered)
             ↓
-Data Augmentation
-(Horizontal flip · Rotation · Zoom · Brightness · Shift)
+Group-Aware Deduplication
+(pHash clustering → whole duplicate groups assigned to single split)
             ↓
-Model Training (4 architectures)
+Image Preprocessing & Augmentation
+(224×224 · Normalize · Flip · Rotation · Zoom · Brightness — train only)
+            ↓
+Model Training (4 architectures — all with class_weight balancing)
 (Custom CNN · VGG16 · ResNet50 · EfficientNet-B0)
             ↓
-Transfer Learning Fine-tuning
-(Stage 1: frozen base · Stage 2: top 30% unfrozen)
+Two-Stage Transfer Learning Fine-tuning
+(Stage 1: frozen base, train head · Stage 2: unfreeze top layers, lr=1e-5)
             ↓
-Leakage Robustness Check
-(pHash post-dedup validation · hash_size=8 and 16)
+Post-Dedup Leakage Robustness Verification
+(pHash check at hash_size=8 and hash_size=16 · Confirmed 0.0% leakage)
+            ↓
+Grad-CAM Explainability
+(VGG16 — heatmaps confirm activation on biomarker-relevant facial regions)
 ```
 
 ---
@@ -162,15 +168,23 @@ Leakage Robustness Check
 | 5 | XGBoost | 82.18% |
 | 6 | LightGBM | 81.78% |
 
+#### Phase 4 — Threshold Optimization (Logistic Regression)
+
+| Setting | Value | 
+|---|---|
+| Best OOF threshold | 0.505 |
+| OOF Accuracy | 85.12% |
+| Final Test Accuracy | 88.52% |
+
 #### Phase 5 — Ensemble Model Comparison (Test Accuracy)
 
 | Model | Test Accuracy |
 |---|---|
-| Logistic Regression (threshold tuned) | 86.89% |
-| Soft Voting (top 3 models) | ~86–88% |
-| Stacking Classifier | 88.52% |
+| Logistic Regression (threshold tuned) | 88.52% |
+| Soft Voting (top 3 models) | 86.89% |
+| Stacking Classifier | 86.89% |
 | Optuna-Tuned LightGBM + PolyFeatures | 86.89% |
-| Weighted Blend | 86.89% |
+| Weighted Blend | 88.52% |
 | **Meta-Stacking ← Best** | **90.16%** |
 
 #### Meta-Stacking Confusion Matrix (Test Set — 61 samples)
@@ -189,19 +203,23 @@ Leakage Robustness Check
 
 #### SHAP — Top 5 Most Important Features
 
-| Rank | Feature | Clinical Meaning |
-|---|---|---|
-| 1 | `cat__thal_1` | Thalassemia type |
-| 2 | `cat__cp_3` | Chest pain type |
-| 3 | `cat__ca_0` | Number of major vessels |
-| 4 | `num__thalach` | Maximum heart rate |
-| 5 | `num__age` | Patient age |
+rank	feature	            mean_abs_shap
+1	cat__cp_3	            0.47118744
+2	cat__ca_0	            0.42316182
+3	cat__thal_1	            0.395488489
+4	cat__thal_3	            0.190367189
+5	num__chol oldpeak	0.101172551
+6	cat__slope_1	0.078089442
+7	num__age chol	0.072259339
+8	cat__exang_0	0.054211224
+9	num__age oldpeak	0.051016659
+10	cat__sex_0	            0.038629096
 
 ---
 
-### Part B — Stroke Face Detection
+### Part B — Cardiovascular Disease Detection from Facial Images
 
-#### CNN Model Comparison (Test Accuracy)
+#### Pre deduplication CNN Model Comparison (Test Accuracy)
 
 | Model | Accuracy | Precision | Recall | F1-Score |
 |---|---|---|---|---|
@@ -209,6 +227,15 @@ Leakage Robustness Check
 | VGG16 (Transfer Learning) | 99.64% | 100.00% | 98.94% | 99.47% |
 | ResNet50 (Transfer Learning) | 78.33% | 65.00% | 76.06% | 70.10% |
 | **EfficientNet-B0 ← Best** | **99.82%** | **100.00%** | **99.47%** | **99.73%** |
+
+#### Post deduplication CNN Model Comparison (Test Accuracy)
+
+| Model | Accuracy | Precision | Recall | F1-Score |
+|---|---|---|---|---|
+| Custom CNN | 99.65% | 100.00% | 98.95% | 99.47% |
+| **VGG16 (Transfer Learning)← Best Clean Model** | **100.00%** | **100.00%** | **100.00%** | **100.00%** |
+| ResNet50 (Transfer Learning) | 85.13% | 74.21% | 85.86% | 79.61% |
+| EfficientNet-B0  | 100.00% | 100.00% | 100.00% | 100.00% |
 
 #### Data Integrity
 - Pre-dedup leakage rate: **59.9%** (near-duplicate images detected and removed)
